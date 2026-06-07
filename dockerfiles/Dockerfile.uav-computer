@@ -1,0 +1,2 @@
+FROM ubuntu:24.04 as build-ros2-apps
+WORKDIR /app

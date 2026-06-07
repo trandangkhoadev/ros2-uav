@@ -1,0 +1,9 @@
+version: '1.0'
+
+services:
+  uav-computer:
+    build:
+      context: ./components/uav-computer
+      dockerfile: ../../dockerfiles/Dockerfile.uav-computer
+    image: uav-computer:0.0.1
+
