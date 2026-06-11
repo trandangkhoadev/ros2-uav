@@ -8,13 +8,20 @@ endif()
 # find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(std_msgs REQUIRED)
 
 add_executable(request_handler
   ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/request_handler.cpp
+)
+
+target_include_directories(request_handler PRIVATE
+  include
 )
 
 ament_target_dependencies(request_handler
   rclcpp
+  std_msgs
 )
 
 install(TARGETS

@@ -1,0 +1,9 @@
+repositories:
+  px4_msgs:
+    type: git
+    url: https://github.com/PX4/px4_msgs.git
+    version: dca9fab53e065b848899b601449fc4a1141be276
+  px4-ros2-interface-lib:
+    type: git
+    url: https://github.com/Auterion/px4-ros2-interface-lib.git
+    version: d1a1792a6a357b5eecf3bbd028aaf630f596e55d
