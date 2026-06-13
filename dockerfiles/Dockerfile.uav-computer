@@ -1,2 +1,65 @@
-FROM ubuntu:24.04 as build-ros2-apps
-WORKDIR /app
+FROM ros:jazzy-ros-base
+
+# Install dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    cmake \
+    git \
+    python3-pip \
+    python3-vcstool \
+    wget \
+    libyaml-cpp-dev \
+    libasio-dev \
+    libtinyxml2-dev \
+    libssl-dev \
+    libeigen3-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+# Copy uav-computer source code from workspace root context
+COPY components/uav-computer/non_ros2 ./non_ros2
+COPY components/uav-computer/ros2_ws ./ros2_ws
+
+# Build Micro-XRCE-DDS-Agent
+RUN chmod +x non_ros2/build_agent.sh && ./non_ros2/build_agent.sh
+
+# Download DDS Router sources
+RUN cd ros2_ws/src && \
+    wget https://raw.githubusercontent.com/eProsima/DDS-Router/main/ddsrouter.repos && \
+    vcs import . < ddsrouter.repos
+
+# Build ROS 2 workspace (compile everything including DDS-Router dependencies from source)
+RUN bash -c ". /opt/ros/jazzy/setup.bash && \
+    cd ros2_ws && \
+    colcon build --symlink-install"
+
+# Automatically source ROS 2 and workspace setup in interactive shells
+RUN echo "source /opt/ros/jazzy/setup.bash" >> /root/.bashrc && \
+    echo "source /workspace/ros2_ws/install/setup.bash" >> /root/.bashrc
+
+# Create entrypoint script
+RUN cat <<'EOF' > /entrypoint.sh
+#!/bin/bash
+set -e
+
+# Source ROS 2 environment
+source /opt/ros/jazzy/setup.bash
+source /workspace/ros2_ws/install/setup.bash
+
+# Run MicroXRCEAgent in the background (listen on UDP port 8888)
+# It will load dynamic libraries from its local build
+/workspace/non_ros2/run_agent.sh udp4 -p 8888 &
+
+# Wait for agent to initialize
+sleep 2
+
+# Run DDS Router in the background to bridge GCS and UAV domains
+$(find /workspace/ros2_ws/install -name ddsrouter -type f | head -n 1) -c /workspace/ros2_ws/src/request_handler/config/dds_router.yaml &
+
+# Execute the ROS 2 application
+exec ros2 run mission_manager mission_manager
+EOF
+RUN chmod +x /entrypoint.sh
+
+ENTRYPOINT ["/entrypoint.sh"]

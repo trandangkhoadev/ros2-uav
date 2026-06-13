@@ -70,18 +70,34 @@ function(px4_add_git_submodule)
 		file(RELATIVE_PATH REL_PATH ${PX4_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/${PATH})
 	endif()
 
-	execute_process(
-		COMMAND Tools/check_submodules.sh ${REL_PATH}
-		WORKING_DIRECTORY ${PX4_SOURCE_DIR}
-		)
+	if(EXISTS ${PX4_SOURCE_DIR}/.git)
+		execute_process(
+			COMMAND Tools/check_submodules.sh ${REL_PATH}
+			WORKING_DIRECTORY ${PX4_SOURCE_DIR}
+			)
+	endif()
 
 	string(REPLACE "/" "_" NAME ${PATH})
 	string(REPLACE "." "_" NAME ${NAME})
 
+	set(git_sub_deps)
+	if(EXISTS ${PX4_SOURCE_DIR}/.gitmodules)
+		list(APPEND git_sub_deps ${PX4_SOURCE_DIR}/.gitmodules)
+	endif()
+	if(EXISTS ${PATH}/.git)
+		list(APPEND git_sub_deps ${PATH}/.git)
+	endif()
+
+	if(EXISTS ${PX4_SOURCE_DIR}/.git)
+		set(check_cmd Tools/check_submodules.sh ${REL_PATH})
+	else()
+		set(check_cmd ${CMAKE_COMMAND} -E echo "Git not present, skipping submodule check for ${REL_PATH}")
+	endif()
+
 	add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/git_init_${NAME}.stamp
-		COMMAND Tools/check_submodules.sh ${REL_PATH}
+		COMMAND ${check_cmd}
 		COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_CURRENT_BINARY_DIR}/git_init_${NAME}.stamp
-		DEPENDS ${PX4_SOURCE_DIR}/.gitmodules ${PATH}/.git
+		DEPENDS ${git_sub_deps}
 		COMMENT "git submodule ${REL_PATH}"
 		WORKING_DIRECTORY ${PX4_SOURCE_DIR}
 		USES_TERMINAL

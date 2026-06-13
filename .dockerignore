@@ -1,0 +1,11 @@
+# Ignore local build, install, and log directories to prevent CMake Cache conflicts
+components/uav-computer/ros2_ws/build/
+components/uav-computer/ros2_ws/install/
+components/uav-computer/ros2_ws/log/
+components/px4/build/
+
+# Ignore local git directories
+.git
+.github
+.gitignore
+.dockerignore

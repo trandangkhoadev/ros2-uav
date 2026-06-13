@@ -37,12 +37,15 @@ header = """
 
 
 # PX4
+git_describe_cmd = 'git describe --exclude ext/* --always --tags --dirty'
 if args.git_tag:
     git_tag = args.git_tag
 else:
-    git_describe_cmd = 'git describe --exclude ext/* --always --tags --dirty'
-    git_tag = subprocess.check_output(git_describe_cmd.split(),
-                                  stderr=subprocess.STDOUT).decode('utf-8').strip()
+    try:
+        git_tag = subprocess.check_output(git_describe_cmd.split(),
+                                      stderr=subprocess.STDOUT).decode('utf-8').strip()
+    except:
+        git_tag = 'v0.0.0'
 
 try:
     # get the tag if we're on a tagged commit
@@ -77,8 +80,12 @@ if validate:
         print("")
         sys.exit(1)
 
-git_version = subprocess.check_output('git rev-parse --verify HEAD'.split(),
-                                      stderr=subprocess.STDOUT).decode('utf-8').strip()
+try:
+    git_version = subprocess.check_output('git rev-parse --verify HEAD'.split(),
+                                          stderr=subprocess.STDOUT).decode('utf-8').strip()
+except:
+    git_version = '0000000000000000000000000000000000000000'
+
 try:
     git_branch_name = subprocess.check_output('git symbolic-ref -q --short HEAD'.split(),
                                           stderr=subprocess.STDOUT).decode('utf-8').strip()
@@ -114,22 +121,23 @@ header += f"""
 
 
 # Mavlink
-if (os.path.exists('src/modules/mavlink/mavlink/.git')):
+try:
     mavlink_git_version = subprocess.check_output('git rev-parse --verify HEAD'.split(),
                                       cwd='src/modules/mavlink/mavlink', stderr=subprocess.STDOUT).decode('utf-8').strip()
-    mavlink_git_version_short = mavlink_git_version[0:16]
+except:
+    mavlink_git_version = "0000000000000000000000000000000000000000"
+mavlink_git_version_short = mavlink_git_version[0:16]
 
-    header += f"""
+header += f"""
 #define MAVLINK_LIB_GIT_VERSION_STR  "{mavlink_git_version}"
 #define MAVLINK_LIB_GIT_VERSION_BINARY 0x{mavlink_git_version_short}
 """
 
 
 # NuttX
-if (os.path.exists('platforms/nuttx/NuttX/nuttx/.git')):
+try:
     nuttx_git_tags = subprocess.check_output('git -c versionsort.suffix=- tag --sort=v:refname'.split(),
                                   cwd='platforms/nuttx/NuttX/nuttx', stderr=subprocess.STDOUT).decode('utf-8').strip()
-    # may be empty if shallow clone
     if (len(nuttx_git_tags) > 0):
         nuttx_git_tag = re.findall(r'nuttx-[0-9]+\.[0-9]+\.[0-9]+', nuttx_git_tags)[-1].replace("nuttx-", "v")
         nuttx_git_tag = re.sub('-.*', '.0', nuttx_git_tag)
@@ -137,9 +145,12 @@ if (os.path.exists('platforms/nuttx/NuttX/nuttx/.git')):
         nuttx_git_tag = "v0.0.0"
     nuttx_git_version = subprocess.check_output('git rev-parse --verify HEAD'.split(),
                                       cwd='platforms/nuttx/NuttX/nuttx', stderr=subprocess.STDOUT).decode('utf-8').strip()
-    nuttx_git_version_short = nuttx_git_version[0:16]
+except:
+    nuttx_git_tag = "v0.0.0"
+    nuttx_git_version = "0000000000000000000000000000000000000000"
+nuttx_git_version_short = nuttx_git_version[0:16]
 
-    header += f"""
+header += f"""
 #define NUTTX_GIT_VERSION_STR  "{nuttx_git_version}"
 #define NUTTX_GIT_VERSION_BINARY 0x{nuttx_git_version_short}
 #define NUTTX_GIT_TAG_STR  "{nuttx_git_tag}"

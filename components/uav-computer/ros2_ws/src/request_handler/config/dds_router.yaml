@@ -1,0 +1,12 @@
+version: v5.0
+participants:
+  - name: domain_0
+    kind: local
+    domain: 0
+  - name: domain_10
+    kind: local
+    domain: 10
+
+allowlist:
+  - name: rt/request
+  - name: rt/drone/status

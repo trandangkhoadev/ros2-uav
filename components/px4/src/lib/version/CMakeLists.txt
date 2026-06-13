@@ -44,11 +44,19 @@ if (EXISTS ${PX4_SOURCE_DIR}/.git)
 		get_filename_component(git_dir_path "${git_dir_path}" REALPATH BASE_DIR ${PX4_SOURCE_DIR})
 	endif()
 else()
-	message(FATAL_ERROR "is not a git repository")
+	set(git_dir_path "")
 endif()
 
-if(NOT IS_DIRECTORY "${git_dir_path}")
-	message(FATAL_ERROR "${git_dir_path} is not a directory")
+if(git_dir_path)
+	set(git_ver_deps
+		${CMAKE_CURRENT_SOURCE_DIR}/px_update_git_header.py
+		${git_dir_path}/HEAD
+		${git_dir_path}/index
+	)
+else()
+	set(git_ver_deps
+		${CMAKE_CURRENT_SOURCE_DIR}/px_update_git_header.py
+	)
 endif()
 
 set(px4_git_ver_header ${CMAKE_CURRENT_BINARY_DIR}/build_git_version.h)
@@ -56,9 +64,7 @@ add_custom_command(OUTPUT ${px4_git_ver_header}
 	COMMAND
 		${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/px_update_git_header.py ${px4_git_ver_header} --validate --git_tag '${PX4_GIT_TAG}'
 	DEPENDS
-		${CMAKE_CURRENT_SOURCE_DIR}/px_update_git_header.py
-		${git_dir_path}/HEAD
-		${git_dir_path}/index
+		${git_ver_deps}
 	WORKING_DIRECTORY ${PX4_SOURCE_DIR}
 	COMMENT "Generating git version header"
 	)

@@ -321,7 +321,14 @@ then
 	uxrce_dds_port="$PX4_UXRCE_DDS_PORT"
 fi
 
-uxrce_dds_client start -t udp -p $uxrce_dds_port $uxrce_dds_ns
+uxrce_dds_host_arg=""
+if [ -n "$PX4_UXRCE_DDS_ADDR" ]
+then
+	# Override agent address if environment variable is defined
+	uxrce_dds_host_arg="-h $PX4_UXRCE_DDS_ADDR"
+fi
+
+uxrce_dds_client start -t udp -p $uxrce_dds_port $uxrce_dds_host_arg $uxrce_dds_ns
 
 if param greater -s ZENOH_ENABLE 0
 then

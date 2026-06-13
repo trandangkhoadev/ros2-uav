@@ -1,0 +1,42 @@
+FROM px4io/px4-dev-simulation-jammy
+
+# Install python dependencies for PX4 compilation
+RUN pip3 install --break-system-packages kconfiglib jinja2 pyyaml jsonschema empy==3.3.4 symforce
+
+# Install Gazebo Harmonic (gz-harmonic)
+USER root
+RUN apt-get update && apt-get install -y curl gnupg lsb-release \
+    && curl https://packages.osrfoundation.org/gazebo.gpg --output /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] http://packages.osrfoundation.org/gazebo/ubuntu-stable $(lsb_release -cs) main" | tee /etc/apt/sources.list.d/gazebo-stable.list > /dev/null \
+    && apt-get update \
+    && apt-get install -y gz-harmonic \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace/px4
+
+# Copy PX4 source code from components/px4
+COPY components/px4 .
+
+# Clean and Build SITL
+RUN make px4_sitl_default -j$(nproc)
+
+# Create entrypoint script
+RUN cat <<'EOF' > /entrypoint_px4.sh
+#!/bin/bash
+set -e
+
+# Export PX4_UXRCE_DDS_ADDR to point to the agent container
+export PX4_UXRCE_DDS_ADDR=${PX4_UXRCE_DDS_ADDR:-"uav-computer"}
+export PX4_UXRCE_DDS_PORT=${PX4_UXRCE_DDS_PORT:-"8888"}
+
+# Default PX4 simulation model
+export PX4_SIM_MODEL=${PX4_SIM_MODEL:-gz_x500}
+
+echo "Starting PX4 SITL with model ${PX4_SIM_MODEL} connecting to agent ${PX4_UXRCE_DDS_ADDR}:${PX4_UXRCE_DDS_PORT}..."
+
+# Execute PX4 SITL
+exec /workspace/px4/build/px4_sitl_default/bin/px4 -d /workspace/px4/build/px4_sitl_default/etc -w /workspace/px4/build/px4_sitl_default/rootfs -s etc/init.d-posix/rcS
+EOF
+RUN chmod +x /entrypoint_px4.sh
+
+ENTRYPOINT ["/entrypoint_px4.sh"]

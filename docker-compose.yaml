@@ -1,9 +1,82 @@
-version: '1.0'
+version: '3.8'
 
 services:
   uav-computer:
     build:
-      context: ./components/uav-computer
-      dockerfile: ../../dockerfiles/Dockerfile.uav-computer
+      context: .
+      dockerfile: dockerfiles/Dockerfile.uav-computer
     image: uav-computer:0.0.1
+    container_name: uav-computer
+    networks:
+      px4-net:
+        ipv4_address: 172.28.10.2
+      gcs-net:
+        ipv4_address: 172.28.20.2
+    environment:
+      - GCS_DOMAIN_ID=10
+    restart: unless-stopped
 
+  gcs:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.gcs
+    image: gcs-simulator:0.0.1
+    container_name: gcs-simulator
+    networks:
+      gcs-net:
+        ipv4_address: 172.28.20.5
+    environment:
+      - ROS_DOMAIN_ID=10
+    depends_on:
+      - uav-computer
+    restart: unless-stopped
+
+  gazebo:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.gazebo
+    image: gazebo-sim:0.0.1
+    container_name: gazebo-sim
+    networks:
+      px4-net:
+        ipv4_address: 172.28.10.3
+    environment:
+      - GZ_PARTITION=simulation
+      - PX4_SIM_SPEED_FACTOR=0.2
+      - GZ_IP=172.28.10.3
+    restart: unless-stopped
+
+  px4:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.px4
+    image: px4:0.0.1
+    container_name: px4-sitl
+    depends_on:
+      - uav-computer
+      - gazebo
+    networks:
+      px4-net:
+        ipv4_address: 172.28.10.4
+    environment:
+      - PX4_GZ_STANDALONE=1
+      - GZ_PARTITION=simulation
+      - PX4_UXRCE_DDS_ADDR=172.28.10.2
+      - PX4_SIM_SPEED_FACTOR=0.2
+      - PX4_PARAM_NAV_DLL_ACT=0
+      - GZ_IP=172.28.10.4
+    restart: unless-stopped
+    stdin_open: true # Keep stdin open for PX4 shell interaction if needed
+    tty: true
+
+networks:
+  px4-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.10.0/24
+  gcs-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.20.0/24
