@@ -55,9 +55,9 @@ class GcsSenderNode(Node):
         self.send_command("status")
         time.sleep(3.0)
 
-        # 2. Arm the drone
-        self.send_command("arm")
-        time.sleep(5.0)
+        # # 2. Arm the drone
+        # self.send_command("arm")
+        # time.sleep(5.0)
 
         # 3. Take off
         self.send_command("takeoff")
@@ -102,8 +102,8 @@ def post_command():
     if command == "takeoff_sequence":
         # Run arm then takeoff sequence in a background thread to prevent blocking Flask
         def run_takeoff():
-            gcs_node.send_command("arm")
-            time.sleep(3.0)
+            # gcs_node.send_command("arm")
+            # time.sleep(3.0)
             gcs_node.send_command("takeoff")
         
         threading.Thread(target=run_takeoff).start()

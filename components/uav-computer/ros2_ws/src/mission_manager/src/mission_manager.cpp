@@ -43,12 +43,6 @@ void DroneControlMode::onActivate()
   bool xy_valid = local_position_->positionXYValid();
   bool z_valid = local_position_->positionZValid();
   RCLCPP_INFO(node().get_logger(), "onActivate: xy_valid=%d, z_valid=%d", xy_valid, z_valid);
-  if (!target_position_ned_m_ && xy_valid && z_valid)
-  {
-    target_position_ned_m_ = local_position_->positionNed();
-    RCLCPP_INFO(node().get_logger(), "onActivate: Set target_position_ned_m_ to (%.2f, %.2f, %.2f)",
-                target_position_ned_m_->x(), target_position_ned_m_->y(), target_position_ned_m_->z());
-  }
   {
     std::ofstream log_file("/debug_logs/uav.log", std::ios::app);
     if (log_file.is_open()) {
@@ -75,16 +69,10 @@ void DroneControlMode::updateSetpoint(float)
 {
   std::lock_guard<std::mutex> lock(target_mutex_);
   if (!target_position_ned_m_) {
-    if (local_position_->positionXYValid() && local_position_->positionZValid()) {
-      target_position_ned_m_ = local_position_->positionNed();
-      RCLCPP_INFO(node().get_logger(), "DroneControlMode: Target position initialized to current position (%.2f, %.2f, %.2f)",
-                  target_position_ned_m_->x(), target_position_ned_m_->y(), target_position_ned_m_->z());
-    } else {
-      RCLCPP_WARN_THROTTLE(
-        node().get_logger(), *node().get_clock(), 2000,
-        "No valid local-position target is available");
-      return;
-    }
+    RCLCPP_WARN_THROTTLE(
+      node().get_logger(), *node().get_clock(), 2000,
+      "No valid local-position target is available");
+    return;
   }
 
   Eigen::Vector3f current_pos{0.0f, 0.0f, 0.0f};
@@ -136,23 +124,23 @@ bool DroneControlMode::currentPosition(Eigen::Vector3f & position_ned_m) const
 
 DroneControlExecutor::DroneControlExecutor(DroneControlMode & owned_mode)
 : ModeExecutorBase(
-    Settings{}.activate(Settings::Activation::ActivateImmediately), owned_mode),
+    px4_ros2::ModeExecutorBase::Settings{}.activate(
+      px4_ros2::ModeExecutorBase::Settings::Activation::ActivateAlways),
+    owned_mode),
   node_(owned_mode.node())
 {
+  general_command_sender_ = std::make_shared<px4_ros2::VehicleCommandSender>(
+    node_, owned_mode.topicNamespacePrefix());
+  home_position_ = std::make_shared<px4_ros2::HomePosition>(owned_mode);
 }
 
 void DroneControlExecutor::onActivate()
 {
   RCLCPP_INFO(node_.get_logger(), "PX4 control executor is active and ready for commands");
-  scheduleMode(
-    px4_ros2::ModeBase::kModeIDLoiter,
-    [this](px4_ros2::Result result) { logResult("initial_loiter", result); },
-    true);
 }
 
 void DroneControlExecutor::onDeactivate(DeactivateReason reason)
 {
-  cancelTakeoffTransitionTimer();
   RCLCPP_WARN(
     node_.get_logger(), "PX4 control executor deactivated (reason=%d)",
     static_cast<int>(reason));
@@ -160,53 +148,114 @@ void DroneControlExecutor::onDeactivate(DeactivateReason reason)
 
 void DroneControlExecutor::armVehicle()
 {
-  cancelTakeoffTransitionTimer();
-  arm([this](px4_ros2::Result result) {logResult("arm", result);});
+  px4_msgs::msg::VehicleCommand cmd{};
+  cmd.command = px4_msgs::msg::VehicleCommand::VEHICLE_CMD_COMPONENT_ARM_DISARM;
+  cmd.param1 = 1.0f;
+  cmd.source_system = 1;
+  cmd.source_component = 1;
+  cmd.target_system = 1;
+  cmd.target_component = 1;
+  cmd.from_external = true;
+  logResult("arm", general_command_sender_->sendCommandSync(cmd));
 }
 
 void DroneControlExecutor::disarmVehicle()
 {
-  cancelTakeoffTransitionTimer();
-  disarm([this](px4_ros2::Result result) {logResult("disarm", result);});
+  px4_msgs::msg::VehicleCommand cmd{};
+  cmd.command = px4_msgs::msg::VehicleCommand::VEHICLE_CMD_COMPONENT_ARM_DISARM;
+  cmd.param1 = 0.0f;
+  cmd.source_system = 1;
+  cmd.source_component = 1;
+  cmd.target_system = 1;
+  cmd.target_component = 1;
+  cmd.from_external = true;
+  logResult("disarm", general_command_sender_->sendCommandSync(cmd));
 }
 
-void DroneControlExecutor::takeoffVehicle()
+bool DroneControlExecutor::takeoffVehicle()
 {
-  cancelTakeoffTransitionTimer();
-  takeoff([this](px4_ros2::Result result) {
-    logResult("takeoff", result);
-    if (result == px4_ros2::Result::Success) {
-      holdPosition();
-    }
-  });
+  float takeoff_alt_amsl = NAN;
+  if (home_position_->localPositionValid() && home_position_->altitudeValid()) {
+    takeoff_alt_amsl = home_position_->globalPosition().z() + 2.5f;
+  }
+
+  RCLCPP_INFO(node_.get_logger(), "Initiating raw takeoff command via PX4 component 1...");
+
+  px4_msgs::msg::VehicleCommand cmd{};
+  cmd.command = px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_TAKEOFF;
+  cmd.param1 = NAN;
+  cmd.param2 = NAN;
+  cmd.param3 = NAN;
+  cmd.param4 = NAN;
+  cmd.param5 = NAN;
+  cmd.param6 = NAN;
+  cmd.param7 = takeoff_alt_amsl;
+  cmd.source_system = 1;
+  cmd.source_component = 1;
+  cmd.target_system = 1;
+  cmd.target_component = 1;
+  cmd.from_external = true;
+
+  px4_ros2::Result takeoff_res = general_command_sender_->sendCommandSync(cmd);
+  logResult("takeoff", takeoff_res);
+
+  if (takeoff_res == px4_ros2::Result::Success) {
+    RCLCPP_INFO(node_.get_logger(), "Takeoff mode transition successful. Arming the vehicle now...");
+    armVehicle();
+    return true;
+  }
+
+  return false;
 }
 
 void DroneControlExecutor::landVehicle()
 {
-  cancelTakeoffTransitionTimer();
-  land([this](px4_ros2::Result result) {logResult("land", result);});
+  px4_msgs::msg::VehicleCommand cmd{};
+  cmd.command = px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_LAND;
+  cmd.source_system = 1;
+  cmd.source_component = 1;
+  cmd.target_system = 1;
+  cmd.target_component = 1;
+  cmd.from_external = true;
+  logResult("land", general_command_sender_->sendCommandSync(cmd));
 }
 
 void DroneControlExecutor::returnToLaunch()
 {
-  cancelTakeoffTransitionTimer();
-  rtl([this](px4_ros2::Result result) {logResult("rtl", result);});
+  px4_msgs::msg::VehicleCommand cmd{};
+  cmd.command = px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_RETURN_TO_LAUNCH;
+  cmd.source_system = 1;
+  cmd.source_component = 1;
+  cmd.target_system = 1;
+  cmd.target_component = 1;
+  cmd.from_external = true;
+  logResult("rtl", general_command_sender_->sendCommandSync(cmd));
 }
 
 void DroneControlExecutor::holdPosition()
 {
-  cancelTakeoffTransitionTimer();
-  scheduleMode(
-    px4_ros2::ModeBase::kModeIDLoiter,
-    [this](px4_ros2::Result result) {logResult("hold", result);});
+  px4_msgs::msg::VehicleCommand cmd{};
+  cmd.command = px4_msgs::msg::VehicleCommand::VEHICLE_CMD_SET_NAV_STATE;
+  cmd.param1 = px4_ros2::ModeBase::kModeIDLoiter;
+  cmd.source_system = 1;
+  cmd.source_component = 1;
+  cmd.target_system = 1;
+  cmd.target_component = 1;
+  cmd.from_external = true;
+  logResult("hold", general_command_sender_->sendCommandSync(cmd));
 }
 
 void DroneControlExecutor::flyToTarget()
 {
-  cancelTakeoffTransitionTimer();
-  scheduleMode(
-    ownedMode().id(),
-    [this](px4_ros2::Result result) {logResult("goto", result);});
+  px4_msgs::msg::VehicleCommand cmd{};
+  cmd.command = px4_msgs::msg::VehicleCommand::VEHICLE_CMD_SET_NAV_STATE;
+  cmd.param1 = ownedMode().id();
+  cmd.source_system = 1;
+  cmd.source_component = 1;
+  cmd.target_system = 1;
+  cmd.target_component = 1;
+  cmd.from_external = true;
+  logResult("goto", general_command_sender_->sendCommandSync(cmd));
 }
 
 void DroneControlExecutor::logResult(
@@ -218,14 +267,6 @@ void DroneControlExecutor::logResult(
   } else {
     RCLCPP_ERROR(node_.get_logger(), "%s completed: %s", operation.c_str(),
       px4_ros2::resultToString(result));
-  }
-}
-
-void DroneControlExecutor::cancelTakeoffTransitionTimer()
-{
-  if (takeoff_transition_timer_) {
-    takeoff_transition_timer_->cancel();
-    takeoff_transition_timer_.reset();
   }
 }
 
@@ -241,7 +282,8 @@ MissionManager::MissionManager()
 
   // Subscribe to BatteryStatus
   battery_status_sub_ = create_subscription<px4_msgs::msg::BatteryStatus>(
-    "/fmu/out/battery_status", 10,
+    "/fmu/out/battery_status" + px4_ros2::getMessageNameVersion<px4_msgs::msg::BatteryStatus>(),
+    rclcpp::SensorDataQoS(),
     [this](const px4_msgs::msg::BatteryStatus::SharedPtr msg) {
       float percent = msg->remaining * 100.0f;
       if (std::abs(battery_remaining_percent_ - percent) > 0.5f || battery_remaining_percent_ < 0.0f) {
@@ -253,7 +295,8 @@ MissionManager::MissionManager()
 
   // Subscribe to VehicleStatus
   vehicle_status_sub_ = create_subscription<px4_msgs::msg::VehicleStatus>(
-    "/fmu/out/vehicle_status", 10,
+    "/fmu/out/vehicle_status" + px4_ros2::getMessageNameVersion<px4_msgs::msg::VehicleStatus>(),
+    rclcpp::SensorDataQoS(),
     [this](const px4_msgs::msg::VehicleStatus::SharedPtr msg) {
       if (arming_state_ != msg->arming_state || nav_state_ != msg->nav_state) {
         arming_state_ = msg->arming_state;
@@ -325,7 +368,10 @@ void MissionManager::handleRequest(const std_msgs::msg::String::SharedPtr msg)
   } else if (command == "disarm") {
     control_executor_->disarmVehicle();
   } else if (command == "takeoff") {
-    control_executor_->takeoffVehicle();
+    if (!control_executor_->takeoffVehicle()) {
+      publishStatus("command_rejected:" + command);
+      return;
+    }
   } else if (command == "land") {
     control_executor_->landVehicle();
   } else if (command == "rtl") {

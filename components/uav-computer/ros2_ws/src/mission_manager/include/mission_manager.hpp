@@ -11,6 +11,10 @@
 #include <px4_ros2/components/mode_executor.hpp>
 #include <px4_ros2/control/setpoint_types/multicopter/goto.hpp>
 #include <px4_ros2/odometry/local_position.hpp>
+#include <px4_ros2/utils/vehicle_command_sender.hpp>
+#include <px4_ros2/vehicle_state/home_position.hpp>
+#include <px4_ros2/utils/message_version.hpp>
+#include <px4_msgs/msg/vehicle_command.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <px4_msgs/msg/battery_status.hpp>
@@ -31,6 +35,7 @@ public:
     std::optional<float> max_horizontal_speed_m_s = std::nullopt,
     std::optional<float> max_vertical_speed_m_s = std::nullopt);
   bool currentPosition(Eigen::Vector3f & position_ned_m) const;
+  std::shared_ptr<px4_ros2::OdometryLocalPosition> localPosition() const { return local_position_; }
 
 private:
   mutable std::mutex target_mutex_;
@@ -52,7 +57,7 @@ public:
 
   void armVehicle();
   void disarmVehicle();
-  void takeoffVehicle();
+  bool takeoffVehicle();
   void landVehicle();
   void returnToLaunch();
   void holdPosition();
@@ -60,10 +65,10 @@ public:
 
 private:
   void logResult(const std::string & operation, px4_ros2::Result result);
-  void cancelTakeoffTransitionTimer();
 
   rclcpp::Node & node_;
-  rclcpp::TimerBase::SharedPtr takeoff_transition_timer_;
+  std::shared_ptr<px4_ros2::VehicleCommandSender> general_command_sender_;
+  std::shared_ptr<px4_ros2::HomePosition> home_position_;
 };
 
 class MissionManager : public rclcpp::Node

@@ -34,29 +34,20 @@ sudo ln -s $(pwd)/components/px4 /workspace/px4
 GZ_IP=172.28.10.1 GZ_PARTITION=simulation gz sim -g
 ```
 
----
-
 ## 3. Các lệnh trực tiếp trên PX4 SITL Shell
 
 Để tương tác trực tiếp với firmware điều khiển bay PX4 thông qua console:
 
 ```bash
-# Truy cập vào terminal của PX4 SITL container
-docker exec -it px4-sitl screen -r px4 # Hoặc dùng docker attach nếu container hỗ trợ tty
-# Hoặc chạy lệnh PX4 trực tiếp:
-docker exec -it px4-sitl /workspace/px4/build/px4_sitl_default/bin/px4-client
+# Cách 1: Kết nối trực tiếp vào PX4 interactive console đang chạy (khuyên dùng)
+docker attach px4-sitl
+# Lưu ý: Nhấn Ctrl + P rồi Ctrl + Q để thoát ra (detach) mà không làm dừng container.
 
-# Lệnh kiểm tra trạng thái bên trong PX4 Shell:
-status                            # Kiểm tra trạng thái hệ thống, tải CPU, tác vụ
-commander status                  # Xem trạng thái của commander (flight mode, arm state)
-uxrce_dds_client status           # Kiểm tra kết nối DDS Agent
-listener vehicle_local_position   # Lắng nghe dữ liệu vị trí cục bộ của UAV (từ EKF2)
-
-# Lệnh điều khiển bay trực tiếp từ PX4 Shell (bỏ qua máy tính UAV):
-commander arm                     # Arm động cơ
-commander disarm                  # Disarm động cơ
-commander takeoff                 # Cất cánh
-commander land                    # Hạ cánh
+# Cách 2: Chạy các lệnh kiểm tra hoặc điều khiển trực tiếp bằng docker exec:
+docker exec -it px4-sitl /workspace/px4/build/px4_sitl_default/bin/px4-commander status
+docker exec -it px4-sitl /workspace/px4/build/px4_sitl_default/bin/px4-commander arm
+docker exec -it px4-sitl /workspace/px4/build/px4_sitl_default/bin/px4-commander takeoff
+docker exec -it px4-sitl /workspace/px4/build/px4_sitl_default/bin/px4-listener vehicle_local_position
 ```
 
 ---
