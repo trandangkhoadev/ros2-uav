@@ -111,3 +111,17 @@ ros2 topic pub --once /request std_msgs/msg/String "{data: 'land'}"        # H�
 ros2 topic pub --once /request std_msgs/msg/String "{data: 'rtl'}"         # Trở về điểm xuất phát
 ros2 topic pub --once /request std_msgs/msg/String "{data: 'hold'}"        # Giữ vị trí (loiter)
 ```
+
+
+// Cách deploy lên real:
+- Cài image lên PI
+sudo apt update && sudo apt upgrade -y
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh
+sudo usermod -aG docker $USER
+newgrp docker
+sudo systemctl enable docker
+sudo systemctl start docker
+docker --version
+
+---

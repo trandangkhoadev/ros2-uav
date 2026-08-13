@@ -60,8 +60,10 @@ public:
 
 private:
   void logResult(const std::string & operation, px4_ros2::Result result);
+  void cancelTakeoffTransitionTimer();
 
   rclcpp::Node & node_;
+  rclcpp::TimerBase::SharedPtr takeoff_transition_timer_;
 };
 
 class MissionManager : public rclcpp::Node

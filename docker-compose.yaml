@@ -14,6 +14,8 @@ services:
         ipv4_address: 172.28.20.2
     environment:
       - GCS_DOMAIN_ID=10
+    volumes:
+      - ./debug_logs:/debug_logs
     restart: unless-stopped
 
   gcs:
@@ -22,6 +24,8 @@ services:
       dockerfile: dockerfiles/Dockerfile.gcs
     image: gcs-simulator:0.0.1
     container_name: gcs-simulator
+    ports:
+      - "5000:5000"
     networks:
       gcs-net:
         ipv4_address: 172.28.20.5
@@ -42,7 +46,7 @@ services:
         ipv4_address: 172.28.10.3
     environment:
       - GZ_PARTITION=simulation
-      - PX4_SIM_SPEED_FACTOR=0.2
+      - PX4_SIM_SPEED_FACTOR=1
       - GZ_IP=172.28.10.3
     restart: unless-stopped
 
@@ -62,8 +66,9 @@ services:
       - PX4_GZ_STANDALONE=1
       - GZ_PARTITION=simulation
       - PX4_UXRCE_DDS_ADDR=172.28.10.2
-      - PX4_SIM_SPEED_FACTOR=0.2
+      - PX4_SIM_SPEED_FACTOR=1
       - PX4_PARAM_NAV_DLL_ACT=0
+      - PX4_PARAM_UXRCE_DDS_SYNCT=0
       - GZ_IP=172.28.10.4
     restart: unless-stopped
     stdin_open: true # Keep stdin open for PX4 shell interaction if needed

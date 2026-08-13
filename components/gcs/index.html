@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KRIS Ground Control Station - Voice UAV Control</title>
+    <meta name="description" content="Voice-controlled Ground Control Station for ROS 2 UAV simulation.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #070913;
+            --card-bg: rgba(16, 20, 38, 0.65);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --primary: #3b82f6;
+            --primary-glow: rgba(59, 130, 246, 0.4);
+            --success: #10b981;
+            --success-glow: rgba(16, 185, 129, 0.4);
+            --danger: #ef4444;
+            --danger-glow: rgba(239, 68, 68, 0.4);
+            --warning: #f59e0b;
+            --warning-glow: rgba(245, 158, 11, 0.4);
+            --accent: #8b5cf6;
+            --accent-glow: rgba(139, 92, 246, 0.4);
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(59, 130, 246, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.08) 0%, transparent 40%);
+        }
+
+        header {
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(7, 9, 19, 0.8);
+            backdrop-filter: blur(10px);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .header-logo {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .header-logo svg {
+            width: 32px;
+            height: 32px;
+            fill: var(--primary);
+            filter: drop-shadow(0 0 8px var(--primary-glow));
+        }
+
+        .header-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            font-size: 1.5rem;
+            letter-spacing: 0.05em;
+            background: linear-gradient(135deg, var(--text-main) 60%, var(--primary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-subtitle {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            padding: 0.5rem 1rem;
+            border-radius: 50px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--warning);
+            box-shadow: 0 0 10px var(--warning-glow);
+            transition: all 0.3s ease;
+        }
+
+        .status-dot.connected {
+            background-color: var(--success);
+            box-shadow: 0 0 10px var(--success-glow);
+        }
+
+        .status-dot.disconnected {
+            background-color: var(--danger);
+            box-shadow: 0 0 10px var(--danger-glow);
+        }
+
+        main {
+            flex: 1;
+            padding: 2rem;
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1.2fr 1fr;
+            gap: 2rem;
+        }
+
+        @media (max-width: 968px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .glass-panel {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 2rem;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            transition: transform 0.3s ease, border-color 0.3s ease;
+        }
+
+        .glass-panel:hover {
+            border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .panel-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 0.75rem;
+        }
+
+        /* Voice control section details */
+        .voice-section {
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+
+        .mic-container {
+            position: relative;
+            width: 180px;
+            height: 180px;
+            margin: 1.5rem auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .mic-button {
+            position: absolute;
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.01) 100%);
+            border: 1px solid rgba(255,255,255,0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 5;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .mic-button svg {
+            width: 40px;
+            height: 40px;
+            fill: var(--text-muted);
+            transition: all 0.4s ease;
+        }
+
+        .mic-button:hover {
+            transform: scale(1.05);
+            border-color: var(--primary);
+            box-shadow: 0 0 20px var(--primary-glow);
+        }
+
+        .mic-button:hover svg {
+            fill: var(--primary);
+        }
+
+        .mic-button.listening {
+            background: linear-gradient(135deg, var(--success) 0%, #059669 100%);
+            border-color: #34d399;
+            animation: pulse-border 1.5s infinite;
+            box-shadow: 0 0 30px var(--success-glow);
+        }
+
+        .mic-button.listening svg {
+            fill: white;
+            filter: drop-shadow(0 0 5px rgba(255,255,255,0.5));
+        }
+
+        .pulse-wave {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 2px solid var(--success);
+            opacity: 0;
+            transition: all 0.5s ease;
+        }
+
+        .mic-button.listening ~ .pulse-wave-1 {
+            animation: ripple 2s infinite ease-out 0s;
+        }
+
+        .mic-button.listening ~ .pulse-wave-2 {
+            animation: ripple 2s infinite ease-out 0.6s;
+        }
+
+        .mic-button.listening ~ .pulse-wave-3 {
+            animation: ripple 2s infinite ease-out 1.2s;
+        }
+
+        @keyframes ripple {
+            0% {
+                transform: scale(0.65);
+                opacity: 0.8;
+            }
+            100% {
+                transform: scale(1.5);
+                opacity: 0;
+            }
+        }
+
+        @keyframes pulse-border {
+            0% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 15px rgba(16, 185, 129, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+
+        .speech-status {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            min-height: 1.5rem;
+            transition: color 0.3s ease;
+        }
+
+        .speech-status.listening {
+            color: var(--success);
+        }
+
+        .transcription-box {
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.25rem;
+            width: 100%;
+            min-height: 90px;
+            max-height: 120px;
+            overflow-y: auto;
+            text-align: left;
+            position: relative;
+        }
+
+        .transcription-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+            display: block;
+        }
+
+        .transcription-text {
+            font-size: 1rem;
+            line-height: 1.5;
+            color: var(--text-main);
+            font-style: italic;
+        }
+
+        .transcription-text:empty::after {
+            content: "Press the mic and say 'Hi Kris, Take off' or 'Hi Kris, Kill enemy'...";
+            color: rgba(255,255,255,0.25);
+            font-style: normal;
+        }
+
+        .settings-card {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1rem 1.25rem;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .toggle-container {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            cursor: pointer;
+        }
+
+        .toggle-switch {
+            position: relative;
+            width: 44px;
+            height: 24px;
+            background-color: rgba(255,255,255,0.1);
+            border-radius: 12px;
+            transition: background-color 0.3s ease;
+        }
+
+        .toggle-switch::after {
+            content: '';
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background-color: white;
+            top: 3px;
+            left: 3px;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        input[type="checkbox"] {
+            display: none;
+        }
+
+        input[type="checkbox"]:checked + .toggle-switch {
+            background-color: var(--primary);
+        }
+
+        input[type="checkbox"]:checked + .toggle-switch::after {
+            transform: translateX(20px);
+        }
+
+        /* Instructions card styling */
+        .instructions {
+            text-align: left;
+            width: 100%;
+            font-size: 0.85rem;
+            background: rgba(59, 130, 246, 0.05);
+            border: 1px dashed rgba(59, 130, 246, 0.2);
+            border-radius: 16px;
+            padding: 1rem 1.25rem;
+        }
+
+        .instructions h4 {
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+        }
+
+        .instructions ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .instructions li {
+            position: relative;
+            padding-left: 1.25rem;
+            color: var(--text-muted);
+        }
+
+        .instructions li::before {
+            content: "•";
+            color: var(--primary);
+            position: absolute;
+            left: 0.25rem;
+            font-weight: bold;
+        }
+
+        .instructions strong {
+            color: var(--text-main);
+        }
+
+        /* Drone status and actions panel */
+        .status-panel {
+            gap: 1.25rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+        }
+
+        .stat-card {
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .stat-value {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .battery-container {
+            margin-top: 0.5rem;
+        }
+
+        .battery-bar {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 0.25rem;
+        }
+
+        .battery-fill {
+            height: 100%;
+            width: 0%;
+            background-color: var(--success);
+            box-shadow: 0 0 8px var(--success-glow);
+            transition: width 0.5s ease, background-color 0.5s ease;
+        }
+
+        /* Command buttons grid */
+        .commands-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.75rem;
+        }
+
+        .btn {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.85rem;
+            padding: 0.75rem 1rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--text-main);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .btn svg {
+            width: 16px;
+            height: 16px;
+            fill: currentColor;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            background: rgba(255,255,255,0.06);
+            border-color: rgba(255,255,255,0.2);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary) 0%, #2563eb 100%);
+            border-color: #60a5fa;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            box-shadow: 0 4px 15px var(--primary-glow);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, var(--success) 0%, #059669 100%);
+            border-color: #34d399;
+        }
+        .btn-success:hover {
+            background: linear-gradient(135deg, #059669 0%, #047857 100%);
+            box-shadow: 0 4px 15px var(--success-glow);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, var(--danger) 0%, #dc2626 100%);
+            border-color: #f87171;
+        }
+        .btn-danger:hover {
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            box-shadow: 0 4px 15px var(--danger-glow);
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, var(--warning) 0%, #d97706 100%);
+            border-color: #fbbf24;
+        }
+        .btn-warning:hover {
+            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            box-shadow: 0 4px 15px var(--warning-glow);
+        }
+
+        .btn-accent {
+            background: linear-gradient(135deg, var(--accent) 0%, #7c3aed 100%);
+            border-color: #a78bfa;
+        }
+        .btn-accent:hover {
+            background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+            box-shadow: 0 4px 15px var(--accent-glow);
+        }
+
+        .btn-full {
+            grid-column: span 2;
+        }
+
+        /* Console log panel styling */
+        .logs-panel {
+            grid-column: span 2;
+            min-height: 200px;
+        }
+
+        @media (max-width: 968px) {
+            .logs-panel {
+                grid-column: span 1;
+            }
+        }
+
+        .console-container {
+            background: #020308;
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1rem;
+            flex: 1;
+            font-family: 'Space Grotesk', monospace;
+            font-size: 0.85rem;
+            max-height: 300px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .console-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+
+        .clear-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            font-family: inherit;
+        }
+
+        .clear-btn:hover {
+            color: var(--danger);
+        }
+
+        .log-line {
+            display: flex;
+            gap: 0.75rem;
+            border-left: 2px solid var(--primary);
+            padding-left: 0.5rem;
+            animation: fade-in 0.2s ease;
+        }
+
+        .log-line.status { border-color: var(--accent); }
+        .log-line.command { border-color: var(--success); }
+        .log-line.error { border-color: var(--danger); }
+        .log-line.warning { border-color: var(--warning); }
+
+        .log-time {
+            color: rgba(255,255,255,0.25);
+            min-width: 75px;
+        }
+
+        .log-msg {
+            color: rgba(255,255,255,0.85);
+        }
+
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateX(-5px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* Footer */
+        footer {
+            padding: 1.5rem 2rem;
+            border-top: 1px solid var(--border-color);
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            background: rgba(7, 9, 19, 0.4);
+            margin-top: auto;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-logo">
+            <!-- Quadcopter SVG Icon -->
+            <svg viewBox="0 0 24 24">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H7c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.04-.42 1.99-1.07 2.75z"/>
+            </svg>
+            <div>
+                <h1 class="header-title" id="app-title">KRIS MISSION CTRL</h1>
+                <p class="header-subtitle">Voice Ground Station</p>
+            </div>
+        </div>
+        <div class="connection-status" id="connection-status">
+            <span class="status-dot" id="status-dot"></span>
+            <span id="connection-text">CONNECTING TO ROS 2</span>
+        </div>
+    </header>
+
+    <main>
+        <!-- Left Side: Voice Control UI -->
+        <section class="glass-panel voice-section" aria-labelledby="voice-control-heading">
+            <h2 class="panel-title" id="voice-control-heading">
+                <!-- Microphone Icon -->
+                <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24" style="color: var(--primary);">
+                    <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/>
+                </svg>
+                Voice Command Interface
+            </h2>
+
+            <div class="mic-container">
+                <button class="mic-button" id="mic-btn" aria-label="Toggle speech recognition">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/>
+                    </svg>
+                </button>
+                <div class="pulse-wave pulse-wave-1"></div>
+                <div class="pulse-wave pulse-wave-2"></div>
+                <div class="pulse-wave pulse-wave-3"></div>
+            </div>
+
+            <div class="speech-status" id="speech-status">Click Microphone to Start</div>
+
+            <div class="transcription-box">
+                <span class="transcription-label">Live Transcription</span>
+                <p class="transcription-text" id="transcription-text"></p>
+            </div>
+
+            <div class="settings-card">
+                <div>
+                    <h3 style="font-size: 0.9rem; font-weight: 600; margin-bottom: 0.15rem;">Strict Wake Word</h3>
+                    <p style="font-size: 0.75rem; color: var(--text-muted);">Require "Hi Kris" to process commands</p>
+                </div>
+                <label class="toggle-container" for="wake-word-checkbox">
+                    <input type="checkbox" id="wake-word-checkbox" checked>
+                    <div class="toggle-switch"></div>
+                </label>
+            </div>
+
+            <div class="instructions">
+                <h4>Voice Commands</h4>
+                <ul>
+                    <li>Say: <strong>"Hi Kris, Take off"</strong> <span style="color: var(--text-muted); font-size: 0.8rem;">(Arm + Takeoff sequence)</span></li>
+                    <li>Say: <strong>"Hi Kris, Kill enemy"</strong> <span style="color: var(--text-muted); font-size: 0.8rem;">(Move relative North 1m)</span></li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- Right Side: Flight Status & Manual Override -->
+        <section class="glass-panel status-panel" aria-labelledby="uav-status-heading">
+            <h2 class="panel-title" id="uav-status-heading">
+                <!-- Flight Instrument Icon -->
+                <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24" style="color: var(--accent);">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+                </svg>
+                UAV Flight Status & Override
+            </h2>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-label">Arming State</span>
+                    <span class="stat-value" id="arm-val" style="color: var(--warning);">UNKNOWN</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Flight State (Nav)</span>
+                    <span class="stat-value" id="nav-val">UNKNOWN</span>
+                </div>
+                <div class="stat-card" style="grid-column: span 2;">
+                    <span class="stat-label">Battery Level</span>
+                    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 0.25rem;">
+                        <span class="stat-value" id="battery-val">--%</span>
+                    </div>
+                    <div class="battery-container">
+                        <div class="battery-bar">
+                            <div class="battery-fill" id="battery-fill"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <h3 class="panel-title" style="font-size: 1rem; border-bottom: none; padding-bottom: 0;">Manual Controls</h3>
+
+            <div class="commands-grid">
+                <button class="btn btn-success" id="btn-takeoff">
+                    <svg viewBox="0 0 24 24"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
+                    Takeoff Sequence
+                </button>
+                <button class="btn btn-accent" id="btn-kill">
+                    <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2-1.1 0-2 .9-2 2H7c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.04-.42 1.99-1.07 2.75z"/></svg>
+                    Kill Enemy (1m)
+                </button>
+                <button class="btn btn-danger" id="btn-land">
+                    <svg viewBox="0 0 24 24"><path d="M19.36 10.04L20.5 11.2l-8.5 8.5-8.5-8.5 1.14-1.16L11 16.38V3h2v13.38z"/></svg>
+                    Emergency Land
+                </button>
+                <button class="btn btn-warning" id="btn-hold">
+                    <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/></svg>
+                    Hold Position
+                </button>
+                <button class="btn" id="btn-rtl">
+                    <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+                    Return To Launch
+                </button>
+                <button class="btn btn-primary" id="btn-status">
+                    <svg viewBox="0 0 24 24"><path d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73V10c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1z"/></svg>
+                    Get Status Telemetry
+                </button>
+                <button class="btn btn-full" id="btn-demo-sequence" style="border-color: var(--accent); color: var(--accent);">
+                    <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
+                    Run Automated Demo Sequence
+                </button>
+            </div>
+        </section>
+
+        <!-- Console Log Card -->
+        <section class="glass-panel logs-panel" aria-labelledby="terminal-logs-heading">
+            <div class="console-header">
+                <h2 class="panel-title" id="terminal-logs-heading" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0;">
+                    <!-- Terminal Icon -->
+                    <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24" style="color: var(--primary);">
+                        <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-9 12H5v-2h6v2zm4-4H5v-2h10v2zm4-4H5V6h14v2z"/>
+                    </svg>
+                    Console Logs
+                </h2>
+                <button class="clear-btn" id="btn-clear-logs" aria-label="Clear console logs">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2M10 11v6M14 11v6"/></svg>
+                    Clear Logs
+                </button>
+            </div>
+            <div class="console-container" id="console-logs" role="log" aria-live="polite">
+                <!-- Logs are injected dynamically here -->
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>KRIS Ground Control Station © 2026. Made with Google Web Speech API & ROS 2.</p>
+    </footer>
+
+    <script>
+        // DOM Elements
+        const micBtn = document.getElementById('mic-btn');
+        const speechStatus = document.getElementById('speech-status');
+        const transcriptionText = document.getElementById('transcription-text');
+        const wakeWordCheckbox = document.getElementById('wake-word-checkbox');
+        const connectionStatus = document.getElementById('connection-status');
+        const connectionText = document.getElementById('connection-text');
+        const statusDot = document.getElementById('status-dot');
+        const consoleLogs = document.getElementById('console-logs');
+        const clearLogsBtn = document.getElementById('btn-clear-logs');
+
+        // Status elements
+        const armVal = document.getElementById('arm-val');
+        const navVal = document.getElementById('nav-val');
+        const batteryVal = document.getElementById('battery-val');
+        const batteryFill = document.getElementById('battery-fill');
+
+        // Manual Buttons
+        const btnTakeoff = document.getElementById('btn-takeoff');
+        const btnKill = document.getElementById('btn-kill');
+        const btnLand = document.getElementById('btn-land');
+        const btnHold = document.getElementById('btn-hold');
+        const btnRtl = document.getElementById('btn-rtl');
+        const btnStatus = document.getElementById('btn-status');
+        const btnDemoSequence = document.getElementById('btn-demo-sequence');
+
+        // Speech Recognition Setup
+        let isListening = false;
+        let recognition = null;
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        function addLog(message, type = 'status') {
+            const line = document.createElement('div');
+            line.className = `log-line ${type}`;
+
+            const timeSpan = document.createElement('span');
+            timeSpan.className = 'log-time';
+            const now = new Date();
+            timeSpan.textContent = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+
+            const msgSpan = document.createElement('span');
+            msgSpan.className = 'log-msg';
+            msgSpan.textContent = message;
+
+            line.appendChild(timeSpan);
+            line.appendChild(msgSpan);
+            consoleLogs.appendChild(line);
+
+            // Auto scroll to bottom
+            consoleLogs.scrollTop = consoleLogs.scrollHeight;
+        }
+
+        // Initialize Speech Recognition if supported
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                isListening = true;
+                micBtn.classList.add('listening');
+                speechStatus.textContent = 'Listening (Say command)...';
+                speechStatus.className = 'speech-status listening';
+                addLog('Microphone listening active.', 'status');
+            };
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let finalTranscript = '';
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript;
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+
+                if (interimTranscript) {
+                    transcriptionText.textContent = interimTranscript;
+                }
+
+                if (finalTranscript) {
+                    transcriptionText.textContent = finalTranscript;
+                    processVoiceCommand(finalTranscript);
+                }
+            };
+
+            recognition.onerror = (event) => {
+                addLog(`Speech Recognition Error: ${event.error}`, 'error');
+                if (event.error === 'not-allowed') {
+                    speechStatus.textContent = 'Mic access blocked!';
+                    isListening = false;
+                    micBtn.classList.remove('listening');
+                }
+            };
+
+            recognition.onend = () => {
+                if (isListening) {
+                    recognition.start(); // Restart if intended to keep listening
+                } else {
+                    micBtn.classList.remove('listening');
+                    speechStatus.textContent = 'Click Microphone to Start';
+                    speechStatus.className = 'speech-status';
+                    addLog('Microphone listening stopped.', 'status');
+                }
+            };
+
+            micBtn.addEventListener('click', () => {
+                if (isListening) {
+                    isListening = false;
+                    recognition.stop();
+                } else {
+                    recognition.start();
+                }
+            });
+        } else {
+            speechStatus.textContent = 'Speech Recognition Not Supported';
+            addLog('Speech Recognition API not supported in this browser.', 'error');
+            micBtn.disabled = true;
+            micBtn.style.opacity = '0.5';
+        }
+
+        // Parse voice input
+        function processVoiceCommand(text) {
+            const cleanText = text.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"").trim();
+            addLog(`Analyzing phrase: "${text}"`, 'status');
+
+            const useWakeWord = wakeWordCheckbox.checked;
+
+            // Recognize Take Off command
+            const isTakeoff = cleanText.includes("take off") || cleanText.includes("takeoff");
+            // Recognize Kill Enemy command
+            const isKill = cleanText.includes("kill enemy") || cleanText.includes("kill the enemy");
+
+            if (isTakeoff) {
+                const hasWakeWord = cleanText.includes("kris") || cleanText.includes("chris") || cleanText.includes("grace") || cleanText.includes("hi");
+                if (!useWakeWord || hasWakeWord) {
+                    addLog('Command recognized: "Hi Kris, Take off" -> executing arm + takeoff', 'command');
+                    sendCommand('takeoff_sequence');
+                } else {
+                    addLog('Take off command ignored. Wake word "Hi Kris" not detected.', 'warning');
+                }
+            } else if (isKill) {
+                const hasWakeWord = cleanText.includes("kris") || cleanText.includes("chris") || cleanText.includes("grace") || cleanText.includes("hi");
+                if (!useWakeWord || hasWakeWord) {
+                    addLog('Command recognized: "Hi Kris, Kill enemy" -> executing move 1m North', 'command');
+                    sendCommand('kill_enemy');
+                } else {
+                    addLog('Kill enemy command ignored. Wake word "Hi Kris" not detected.', 'warning');
+                }
+            } else {
+                addLog('Command not recognized. Try again.', 'warning');
+            }
+        }
+
+        // Server API communication
+        async function sendCommand(command) {
+            addLog(`Sending to server: "${command}"...`, 'status');
+            try {
+                const response = await fetch('/api/command', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ command: command })
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    addLog(`Server Response: ${data.message}`, 'command');
+                } else {
+                    addLog(`Server Error: ${data.error}`, 'error');
+                }
+            } catch (err) {
+                addLog(`Failed to communicate with GCS server: ${err}`, 'error');
+            }
+        }
+
+        async function triggerDemoSequence() {
+            addLog('Requesting Automated Mission Demo...', 'status');
+            try {
+                const response = await fetch('/api/sequence', { method: 'POST' });
+                const data = await response.json();
+                if (response.ok) {
+                    addLog('Demo sequence successfully launched.', 'command');
+                } else {
+                    addLog(`Demo Error: ${data.error}`, 'error');
+                }
+            } catch (err) {
+                addLog(`Failed to communicate with GCS server: ${err}`, 'error');
+            }
+        }
+
+        // Live status updates
+        async function pollStatus() {
+            try {
+                const response = await fetch('/api/status');
+                if (!response.ok) throw new Error('Status fetch failed');
+                
+                const data = await response.json();
+                
+                // Update Connection Indicator
+                statusDot.className = 'status-dot connected';
+                connectionText.textContent = 'CONNECTED TO ROS 2';
+
+                // Try parsing status from backend
+                const rawStatus = data.status;
+                if (rawStatus) {
+                    if (rawStatus.startsWith('{')) {
+                        // Status is JSON
+                        try {
+                            const statusObj = JSON.parse(rawStatus);
+                            
+                            // Update Arming
+                            armVal.textContent = statusObj.arming_state;
+                            if (statusObj.arming_state === 'ARMED') {
+                                armVal.style.color = 'var(--success)';
+                                armVal.style.textShadow = '0 0 10px var(--success-glow)';
+                            } else {
+                                armVal.style.color = 'var(--warning)';
+                                armVal.style.textShadow = '0 0 10px var(--warning-glow)';
+                            }
+
+                            // Update Nav state
+                            navVal.textContent = statusObj.nav_state;
+
+                            // Update Battery
+                            const bat = Math.round(statusObj.battery);
+                            batteryVal.textContent = `${bat}%`;
+                            batteryFill.style.width = `${bat}%`;
+                            if (bat > 50) {
+                                batteryFill.style.backgroundColor = 'var(--success)';
+                                batteryFill.style.boxShadow = '0 0 8px var(--success-glow)';
+                            } else if (bat > 20) {
+                                batteryFill.style.backgroundColor = 'var(--warning)';
+                                batteryFill.style.boxShadow = '0 0 8px var(--warning-glow)';
+                            } else {
+                                batteryFill.style.backgroundColor = 'var(--danger)';
+                                batteryFill.style.boxShadow = '0 0 8px var(--danger-glow)';
+                            }
+
+                        } catch (jsonErr) {
+                            // JSON parse error, show raw text
+                            navVal.textContent = rawStatus;
+                        }
+                    } else {
+                        // Raw text status (like "ready", "command_accepted:arm")
+                        if (rawStatus.startsWith("command_accepted:")) {
+                            const acceptedCmd = rawStatus.split(":")[1];
+                            addLog(`UAV Computer Accepted Command: "${acceptedCmd}"`, 'command');
+                        } else {
+                            navVal.textContent = rawStatus;
+                        }
+                    }
+                }
+            } catch (err) {
+                statusDot.className = 'status-dot disconnected';
+                connectionText.textContent = 'DISCONNECTED';
+                armVal.textContent = 'OFFLINE';
+                armVal.style.color = 'var(--danger)';
+                navVal.textContent = 'OFFLINE';
+                batteryVal.textContent = '--%';
+                batteryFill.style.width = '0%';
+            }
+        }
+
+        // Setup Manual Override Button Click Handlers
+        btnTakeoff.addEventListener('click', () => sendCommand('takeoff_sequence'));
+        btnKill.addEventListener('click', () => sendCommand('kill_enemy'));
+        btnLand.addEventListener('click', () => sendCommand('land'));
+        btnHold.addEventListener('click', () => sendCommand('hold'));
+        btnRtl.addEventListener('click', () => sendCommand('rtl'));
+        btnStatus.addEventListener('click', () => sendCommand('status'));
+        btnDemoSequence.addEventListener('click', triggerDemoSequence);
+
+        clearLogsBtn.addEventListener('click', () => {
+            consoleLogs.innerHTML = '';
+            addLog('Logs cleared.', 'status');
+        });
+
+        // Start polling status every 1.5 seconds
+        setInterval(pollStatus, 1500);
+        pollStatus(); // Initial call
+
+        // Greeting log
+        addLog('KRIS Voice Ground Control Station initialized.', 'status');
+        addLog('Use Google Chrome/Edge/Safari for best results with voice recognition.', 'status');
+    </script>
+</body>
+</html>

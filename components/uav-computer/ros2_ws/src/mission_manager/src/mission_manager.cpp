@@ -8,6 +8,7 @@
 #include <sstream>
 #include <utility>
 #include <vector>
+#include <fstream>
 
 using namespace std::chrono_literals;
 
@@ -39,16 +40,34 @@ DroneControlMode::DroneControlMode(rclcpp::Node & node)
 void DroneControlMode::onActivate()
 {
   std::lock_guard<std::mutex> lock(target_mutex_);
-  if (!target_position_ned_m_ && local_position_->positionXYValid() &&
-    local_position_->positionZValid())
+  bool xy_valid = local_position_->positionXYValid();
+  bool z_valid = local_position_->positionZValid();
+  RCLCPP_INFO(node().get_logger(), "onActivate: xy_valid=%d, z_valid=%d", xy_valid, z_valid);
+  if (!target_position_ned_m_ && xy_valid && z_valid)
   {
     target_position_ned_m_ = local_position_->positionNed();
+    RCLCPP_INFO(node().get_logger(), "onActivate: Set target_position_ned_m_ to (%.2f, %.2f, %.2f)",
+                target_position_ned_m_->x(), target_position_ned_m_->y(), target_position_ned_m_->z());
+  }
+  {
+    std::ofstream log_file("/debug_logs/uav.log", std::ios::app);
+    if (log_file.is_open()) {
+      log_file << "onActivate: xy_valid=" << xy_valid << ", z_valid=" << z_valid << "\n";
+      if (target_position_ned_m_) {
+        log_file << "onActivate: Set target_position_ned_m_ to (" 
+                 << target_position_ned_m_->x() << ", " 
+                 << target_position_ned_m_->y() << ", " 
+                 << target_position_ned_m_->z() << ")\n";
+      }
+    }
   }
   RCLCPP_INFO(node().get_logger(), "ROS 2 position-control mode activated");
 }
 
 void DroneControlMode::onDeactivate()
 {
+  std::lock_guard<std::mutex> lock(target_mutex_);
+  target_position_ned_m_ = std::nullopt;
   RCLCPP_INFO(node().get_logger(), "ROS 2 position-control mode deactivated");
 }
 
@@ -56,10 +75,36 @@ void DroneControlMode::updateSetpoint(float)
 {
   std::lock_guard<std::mutex> lock(target_mutex_);
   if (!target_position_ned_m_) {
-    RCLCPP_WARN_THROTTLE(
-      node().get_logger(), *node().get_clock(), 2000,
-      "No valid local-position target is available");
-    return;
+    if (local_position_->positionXYValid() && local_position_->positionZValid()) {
+      target_position_ned_m_ = local_position_->positionNed();
+      RCLCPP_INFO(node().get_logger(), "DroneControlMode: Target position initialized to current position (%.2f, %.2f, %.2f)",
+                  target_position_ned_m_->x(), target_position_ned_m_->y(), target_position_ned_m_->z());
+    } else {
+      RCLCPP_WARN_THROTTLE(
+        node().get_logger(), *node().get_clock(), 2000,
+        "No valid local-position target is available");
+      return;
+    }
+  }
+
+  Eigen::Vector3f current_pos{0.0f, 0.0f, 0.0f};
+  if (local_position_->positionXYValid() && local_position_->positionZValid()) {
+    current_pos = local_position_->positionNed();
+  }
+  RCLCPP_INFO_THROTTLE(node().get_logger(), *node().get_clock(), 1000,
+                       "updateSetpoint: Current pos (%.2f, %.2f, %.2f) -> Target pos (%.2f, %.2f, %.2f)",
+                       current_pos.x(), current_pos.y(), current_pos.z(),
+                       target_position_ned_m_->x(), target_position_ned_m_->y(), target_position_ned_m_->z());
+
+  {
+    std::ofstream log_file("/debug_logs/uav.log", std::ios::app);
+    if (log_file.is_open()) {
+      log_file << "updateSetpoint: Current pos (" 
+               << current_pos.x() << ", " << current_pos.y() << ", " << current_pos.z() 
+               << ") -> Target pos (" 
+               << target_position_ned_m_->x() << ", " << target_position_ned_m_->y() << ", " << target_position_ned_m_->z() 
+               << ")\n";
+    }
   }
 
   goto_setpoint_->update(
@@ -99,10 +144,15 @@ DroneControlExecutor::DroneControlExecutor(DroneControlMode & owned_mode)
 void DroneControlExecutor::onActivate()
 {
   RCLCPP_INFO(node_.get_logger(), "PX4 control executor is active and ready for commands");
+  scheduleMode(
+    px4_ros2::ModeBase::kModeIDLoiter,
+    [this](px4_ros2::Result result) { logResult("initial_loiter", result); },
+    true);
 }
 
 void DroneControlExecutor::onDeactivate(DeactivateReason reason)
 {
+  cancelTakeoffTransitionTimer();
   RCLCPP_WARN(
     node_.get_logger(), "PX4 control executor deactivated (reason=%d)",
     static_cast<int>(reason));
@@ -110,31 +160,42 @@ void DroneControlExecutor::onDeactivate(DeactivateReason reason)
 
 void DroneControlExecutor::armVehicle()
 {
+  cancelTakeoffTransitionTimer();
   arm([this](px4_ros2::Result result) {logResult("arm", result);});
 }
 
 void DroneControlExecutor::disarmVehicle()
 {
+  cancelTakeoffTransitionTimer();
   disarm([this](px4_ros2::Result result) {logResult("disarm", result);});
 }
 
 void DroneControlExecutor::takeoffVehicle()
 {
-  takeoff([this](px4_ros2::Result result) {logResult("takeoff", result);});
+  cancelTakeoffTransitionTimer();
+  takeoff([this](px4_ros2::Result result) {
+    logResult("takeoff", result);
+    if (result == px4_ros2::Result::Success) {
+      holdPosition();
+    }
+  });
 }
 
 void DroneControlExecutor::landVehicle()
 {
+  cancelTakeoffTransitionTimer();
   land([this](px4_ros2::Result result) {logResult("land", result);});
 }
 
 void DroneControlExecutor::returnToLaunch()
 {
+  cancelTakeoffTransitionTimer();
   rtl([this](px4_ros2::Result result) {logResult("rtl", result);});
 }
 
 void DroneControlExecutor::holdPosition()
 {
+  cancelTakeoffTransitionTimer();
   scheduleMode(
     px4_ros2::ModeBase::kModeIDLoiter,
     [this](px4_ros2::Result result) {logResult("hold", result);});
@@ -142,6 +203,7 @@ void DroneControlExecutor::holdPosition()
 
 void DroneControlExecutor::flyToTarget()
 {
+  cancelTakeoffTransitionTimer();
   scheduleMode(
     ownedMode().id(),
     [this](px4_ros2::Result result) {logResult("goto", result);});
@@ -156,6 +218,14 @@ void DroneControlExecutor::logResult(
   } else {
     RCLCPP_ERROR(node_.get_logger(), "%s completed: %s", operation.c_str(),
       px4_ros2::resultToString(result));
+  }
+}
+
+void DroneControlExecutor::cancelTakeoffTransitionTimer()
+{
+  if (takeoff_transition_timer_) {
+    takeoff_transition_timer_->cancel();
+    takeoff_transition_timer_.reset();
   }
 }
 

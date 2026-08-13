@@ -1,9 +1,16 @@
 FROM ros:jazzy-ros-base
 
+# Install Python packages using apt
+RUN apt-get update && apt-get install -y \
+    python3-flask \
+    python3-flask-cors \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /gcs
 
-# Copy GCS simulator Python script
+# Copy GCS simulator and HTML view
 COPY components/gcs/gcs_sender.py .
+COPY components/gcs/index.html .
 RUN chmod +x gcs_sender.py
 
 # Source ROS 2 and run GCS simulator

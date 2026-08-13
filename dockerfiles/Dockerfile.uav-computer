@@ -17,22 +17,35 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /workspace
 
-# Copy uav-computer source code from workspace root context
+# Copy uav-computer non_ros2 dependencies first
 COPY components/uav-computer/non_ros2 ./non_ros2
-COPY components/uav-computer/ros2_ws ./ros2_ws
 
 # Build Micro-XRCE-DDS-Agent
 RUN chmod +x non_ros2/build_agent.sh && ./non_ros2/build_agent.sh
 
 # Download DDS Router sources
-RUN cd ros2_ws/src && \
+RUN mkdir -p ros2_ws/src && cd ros2_ws/src && \
     wget https://raw.githubusercontent.com/eProsima/DDS-Router/main/ddsrouter.repos && \
     vcs import . < ddsrouter.repos
 
-# Build ROS 2 workspace (compile everything including DDS-Router dependencies from source)
+# Copy dependency libraries (px4_msgs, px4-ros2-interface-lib)
+COPY components/uav-computer/ros2_ws/src/px4_msgs ./ros2_ws/src/px4_msgs
+COPY components/uav-computer/ros2_ws/src/px4-ros2-interface-lib ./ros2_ws/src/px4-ros2-interface-lib
+
+# Build dependency libraries
 RUN bash -c ". /opt/ros/jazzy/setup.bash && \
     cd ros2_ws && \
     colcon build --symlink-install"
+
+# Copy local application code
+COPY components/uav-computer/ros2_ws/src/mission_manager ./ros2_ws/src/mission_manager
+COPY components/uav-computer/ros2_ws/src/request_handler ./ros2_ws/src/request_handler
+COPY components/uav-computer/ros2_ws/src/uav_bringup ./ros2_ws/src/uav_bringup
+
+# Build only the local application packages
+RUN bash -c ". /opt/ros/jazzy/setup.bash && \
+    cd ros2_ws && \
+    colcon build --symlink-install --packages-select mission_manager request_handler uav_bringup"
 
 # Automatically source ROS 2 and workspace setup in interactive shells
 RUN echo "source /opt/ros/jazzy/setup.bash" >> /root/.bashrc && \
